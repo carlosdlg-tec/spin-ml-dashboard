@@ -448,7 +448,7 @@ with tab_pers:
                'account_age_days': ('Account age (days)', lambda v: f'{v:,.0f}'),
                'tx_per_month': ('Purchases / month', lambda v: f'{v:.1f}'),
                'active_months_pct': ('Active months', lambda v: f'{v:.0%}'),
-               'merchant_entropy': ('Merchant diversity', lambda v: f'{v:.2f}'),
+               'decline_rate': ('Decline rate', lambda v: f'{v:.0%}'),
                'ecommerce_ratio': ('E-commerce share', lambda v: f'{v:.0%}'),
                'app_onboarded': ('Onboarded in app', lambda v: f'{v:.0%}'),
                'flipout_rate': ('Flip-Out rate', lambda v: f'{v:.0%}')}
@@ -713,9 +713,9 @@ with tab_why:
          'are one measurement. Neither is an input of the model.', []),
         ('Top-ups and balance', f'Top-ups: chart below (months with any funding). Balance: {miss[0].lower()}{miss[1:]}', []),
         ('Payroll cycles', f'{miss} Rows are monthly, so pay dates cannot be seen. All its arrows are hypotheses.', []),
-        ('Payment declines', f"Model driver #{driver_rank['decline_rate']} of {len(xgb_drivers)} (decline rate) and chart below. "
-         'The reason for each decline is not in our data.', [MODEL]),
-        ('Merchants', f"Personas heatmap (merchant diversity) and model driver #{driver_rank['merchant_entropy']}.", [HEAT, MODEL]),
+        ('Payment declines', f"Personas heatmap (decline rate), model driver #{driver_rank['decline_rate']} of {len(xgb_drivers)} "
+         'and chart below. The reason for each decline is not in our data.', [HEAT, MODEL]),
+        ('Merchants', f"Model driver #{driver_rank['merchant_entropy']} (merchant diversity).", [MODEL]),
         ('Purchase frequency', f"Personas heatmap (purchases / month) and model driver #{driver_rank['tx_count']}"
          + (', the strongest.' if driver_rank['tx_count'] == 1 else '.'), [HEAT, MODEL]),
         ('Channel mix', f"Personas heatmap (e-commerce share) and model driver #{driver_rank['ecommerce_ratio']}.", [HEAT, MODEL]),
