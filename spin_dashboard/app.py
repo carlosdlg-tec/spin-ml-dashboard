@@ -1079,20 +1079,29 @@ with tab_model:
 
     pl, pr = st.columns(2, gap='large')
     with pl:
-        section(f'{int(caught.sum()):,} flip-outs captured in the top 10%, by persona', 'share of the captured flip-outs')
-        share = caught / caught.sum()
+        ALL = 'All flip-outs'
+        dview = st.session_state.get('donut_view') or 'Captured (top 10%)'
+        vals = flipped if dview == ALL else caught          # all real flip-outs vs. the ones captured in the top 10%
+        if dview == ALL:
+            section(f'{int(vals.sum()):,} flip-outs among eligible users, by persona', 'share of all flip-outs')
+        else:
+            section(f'{int(vals.sum()):,} flip-outs captured in the top 10%, by persona', 'share of the captured flip-outs')
+        dview = st.segmented_control('Flip-outs view', ['Captured (top 10%)', ALL], default='Captured (top 10%)',
+                                     key='donut_view', label_visibility='collapsed') or 'Captured (top 10%)'
+        what = 'flip-outs' if dview == ALL else 'captured flip-outs'
+        share = vals / vals.sum()
         figd = go.Figure(go.Pie(
-            labels=ORDER, values=caught.values, hole=0.56, sort=False, direction='clockwise',
+            labels=ORDER, values=vals.values, hole=0.56, sort=False, direction='clockwise',
             marker=dict(colors=[COLOR[n] for n in ORDER], line=dict(color='rgba(0,0,0,0)', width=0)),
             text=[f'{v:.1%}' if v >= 0.03 else '' for v in share.values], texttemplate='%{text}',   # tiny slices: hover only
             textposition='inside', insidetextorientation='horizontal',
             insidetextfont=dict(color=[ink(COLOR[n]) for n in ORDER], size=14),
-            customdata=elig.values, hovertemplate='<b>%{label}</b><br>%{value:,} captured flip-outs (%{percent:.1%})'
+            customdata=elig.values, hovertemplate=f'<b>%{{label}}</b><br>%{{value:,}} {what} (%{{percent:.1%}})'
                                                   '<br>%{customdata:,} eligible users<extra></extra>'))
-        figd.add_annotation(text=f"<b>{int(caught.sum()):,}</b>", showarrow=False, y=0.53, yref='paper',
+        figd.add_annotation(text=f"<b>{int(vals.sum()):,}</b>", showarrow=False, y=0.53, yref='paper',
                             font=dict(size=34, color=LABEL_INK))
         figd.add_annotation(text='flip-outs', showarrow=False, y=0.43, yref='paper', font=dict(size=16, color=LABEL_INK))
-        figd = style(figd, 420)
+        figd = style(figd, 372)
         figd.update_layout(legend=dict(orientation='h', yanchor='top', y=-0.04, x=0.5, xanchor='center'),
                            margin=dict(l=10, r=10, t=10, b=10), uniformtext=dict(minsize=11, mode='hide'))
         st.plotly_chart(figd, width='stretch')
@@ -1102,8 +1111,7 @@ with tab_model:
         if view == 'Users':
             section(f'{int(elig.sum()):,} eligible users, by persona', 'users scored on 31-May-2026')
         else:
-            section(f'{int(flipped.sum()):,} flip-outs among eligible users, by persona',
-                    'solid = captured, striped = not')
+            section("Captured share of each persona's flip-outs", 'solid = captured, striped = not')
         view = st.segmented_control('Eligible users view', ['Users', PCT], default='Users',
                                     key='elig_view2', label_visibility='collapsed') or 'Users'
         eo = elig.index[::-1]
