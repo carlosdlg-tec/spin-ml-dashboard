@@ -253,6 +253,9 @@ def logo(fname, alt, height=None):
 
 
 personas, targets, by_persona, drivers, card, kpis, v2, xgb_scores, xgb_drivers = load()
+# Target list: rank users with the final (frozen) XGBoost; deciles recomputed on its ranking (1 = top 10% of scores)
+targets = targets.drop(columns=['flipout_score', 'rank', 'score_decile']).merge(xgb_scores, on='userId', validate='1:1')
+targets['score_decile'] = (targets['rank'] - 1) * 10 // len(targets) + 1
 links = pd.read_csv(os.path.join(DATA, 'system_links.csv'))              # "Why it happens": tested links of the system
 sys_personas = pd.read_csv(os.path.join(DATA, 'system_personas.csv'))
 actions = pd.read_csv(os.path.join(DATA, 'actions.csv'))                 # "Act": reach, spend and assumptions per action
@@ -615,7 +618,7 @@ WHY_REASON = {'not measured': 'Not measured in our data', 'no change over time':
               'tested, not confirmed': 'Tested, not confirmed', 'data points the other way': 'Tested; the data points the other way',
               'sign flips for OXXO-heavy users': 'Tested; the sign flips for OXXO-heavy users', 'as expected': 'Sign as expected',
               'opposite of expected': 'Sign is the opposite of what we expected'}
-driver_rank = {f: i for i, f in enumerate(drivers.sort_values('mean_abs_shap', ascending=False)['feature'], 1)}
+driver_rank = {f: i for i, f in enumerate(xgb_drivers.sort_values('mean_abs_shap', ascending=False)['feature'], 1)}   # final XGBoost
 
 
 def minus(sign):
@@ -710,10 +713,11 @@ with tab_why:
          'are one measurement. Neither is an input of the model.', []),
         ('Top-ups and balance', f'Top-ups: chart below (months with any funding). Balance: {miss[0].lower()}{miss[1:]}', []),
         ('Payroll cycles', f'{miss} Rows are monthly, so pay dates cannot be seen. All its arrows are hypotheses.', []),
-        ('Payment declines', f"Model driver #{driver_rank['decline_rate']} of {len(drivers)} (decline rate) and chart below. "
+        ('Payment declines', f"Model driver #{driver_rank['decline_rate']} of {len(xgb_drivers)} (decline rate) and chart below. "
          'The reason for each decline is not in our data.', [MODEL]),
         ('Merchants', f"Personas heatmap (merchant diversity) and model driver #{driver_rank['merchant_entropy']}.", [HEAT, MODEL]),
-        ('Purchase frequency', f"Personas heatmap (purchases / month) and model driver #{driver_rank['tx_count']}, the strongest.", [HEAT, MODEL]),
+        ('Purchase frequency', f"Personas heatmap (purchases / month) and model driver #{driver_rank['tx_count']}"
+         + (', the strongest.' if driver_rank['tx_count'] == 1 else '.'), [HEAT, MODEL]),
         ('Channel mix', f"Personas heatmap (e-commerce share) and model driver #{driver_rank['ecommerce_ratio']}.", [HEAT, MODEL]),
         ('Card mix', f'{miss} We only have the account level; physical vs. digital card is not recorded.', []),
         ('OXXO dependency and Flip-Out', f"Overview (OXXO spend share), model drivers #{driver_rank['oxxo_share']}, "
@@ -778,7 +782,7 @@ with tab_why:
 
 # ------------------------------------------------------------------ TARGET LIST
 with tab_target:
-    section('Who should Marketing contact for a Flip-Out campaign?')
+    section('Who should Marketing contact for a Flip-Out campaign?', 'users ranked by the final XGBoost Flip-Out score')
     f1, f2, f3 = st.columns(3, gap='large')
     sel_p = f1.multiselect('Persona', ORDER, default=ORDER)
     sel_d = f2.multiselect('Score decile (1 = highest scores)', list(range(1, 11)), default=list(range(1, 11)))
@@ -873,7 +877,7 @@ with tab_target:
             'actual_flip_out': st.column_config.CheckboxColumn('Flipped out (backtest)')})
         st.download_button('Download contact list (CSV)', contact.to_csv(index=False).encode('utf-8'),
                            file_name=f'spin_flipout_targets_top{cap}pct.csv', mime='text/csv')
-        st.caption('Scores as of 31-May-2026. "Flipped out" is the real outcome in Jun-Jul 2026 (out-of-time backtest), '
+        st.caption('Scores from the final XGBoost model, as of 31-May-2026. "Flipped out" is the real outcome in Jun-Jul 2026 (out-of-time backtest), '
                    'used to compare the model with a random selection of the same size. Deciles are computed on all '
                    f"{len(targets):,} eligible users; capacity is applied to the filtered users. "
                    f"CLTV uses the commission set in Personas ({c_oxxo:.2%} OXXO / {c_out:.2%} outside).")
@@ -1248,7 +1252,7 @@ with tab_act:
         f"- **Target with today's behaviour.** {pilot['migrated_1_to_2']:.0%} of the users labelled {pname['1']} in 2025 behave like "
         f"{pname['2']} in 2026, so this page uses the 2026 personas. The Personas tab describes 2025, and its sizes are different.\n"
         "- **A high Flip-Out score is not enough reason to contact someone.** The top 10% of the Target list flips out "
-        f"{card['current']['precision_top10']:.0%} of the time before any of these actions. Only a control group shows who changes because of us.")
+        f"{targets.nsmallest(int(np.ceil(0.10 * len(targets))), 'rank')['actual_flip_out'].mean():.0%} of the time before any of these actions. Only a control group shows who changes because of us.")
     with st.expander('How we set impact and priority'):
         st.markdown(
             '- **Priority score** = expected impact (base) x evidence / effort. Evidence: partly supported 0.75, untested 0.5, not confirmed 0. '

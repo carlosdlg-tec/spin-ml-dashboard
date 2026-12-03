@@ -21,7 +21,7 @@ Evidence_3_Machine_Learning_Dashboard/
 └── requirements.txt
 ```
 
-`spin_dashboard/data/v2_results.json` holds the Delivery 2 experiment results exported from Databricks/MLflow; the notebook does not regenerate it, so keep it when rebuilding `spin_dashboard/`.
+`spin_dashboard/data/v2_results.json`, `model_xgb_scores.csv` and `drivers_xgb.csv` hold the final XGBoost results exported from Databricks/MLflow (the Target list ranks users with `model_xgb_scores.csv`); the notebook does not regenerate them, so keep them when rebuilding `spin_dashboard/`.
 
 ## Option A – just open the dashboard (Windows)
 Double-click `run_dashboard.bat`, then go to http://localhost:8501.
