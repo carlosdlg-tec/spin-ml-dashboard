@@ -227,7 +227,10 @@ def load():
         kpis = json.load(f)
     with open(os.path.join(DATA, 'v2_results.json')) as f:     # model experiments, exported from Databricks
         v2 = json.load(f)
-    return personas, targets, by_persona, drivers, card, kpis, v2
+    # final (frozen) XGBoost, used only by the Model tab; the other tabs keep the previous model's files above
+    xgb_scores = pd.read_csv(os.path.join(DATA, 'model_xgb_scores.csv'))
+    xgb_drivers = pd.read_csv(os.path.join(DATA, 'drivers_xgb.csv'))
+    return personas, targets, by_persona, drivers, card, kpis, v2, xgb_scores, xgb_drivers
 
 
 @st.cache_data
@@ -249,7 +252,7 @@ def logo(fname, alt, height=None):
     return f"<img src='{uri}' alt='{alt}' title='{alt}'{size}>"
 
 
-personas, targets, by_persona, drivers, card, kpis, v2 = load()
+personas, targets, by_persona, drivers, card, kpis, v2, xgb_scores, xgb_drivers = load()
 links = pd.read_csv(os.path.join(DATA, 'system_links.csv'))              # "Why it happens": tested links of the system
 sys_personas = pd.read_csv(os.path.join(DATA, 'system_personas.csv'))
 actions = pd.read_csv(os.path.join(DATA, 'actions.csv'))                 # "Act": reach, spend and assumptions per action
@@ -1038,28 +1041,13 @@ with tab_model:
                f"{v2['export']['created']} without rerunning anything.")
 
     st.divider()
-    section('Test results of the model behind the Target list', 'gradient boosting (HistGB), out-of-time test on T2')
+    section('What drives the final model and who it captures', 'XGBoost, out-of-time test on 31-May-2026 (T2)')
     st.markdown(f"<div class='note'>{h(card['target'])}</div>", unsafe_allow_html=True)
-    kpi_row([
-        kpi('PR-AUC (test)', f"{cur['pr_auc']:.3f}", f"{cur['pr_auc'] - card['base_rate']:+.3f} vs random ({card['base_rate']:.3f})",
-            sgn(cur['pr_auc'] - card['base_rate'])),
-        kpi('Capture at 10%', f"{cur['capture_top10']:.1%}", f"{cur['capture_top10'] - 0.10:+.1%} vs random (10%)",
-            sgn(cur['capture_top10'] - 0.10),
-            help='Share of all flip-outs found by contacting the 10% of users with the highest scores'),
-        kpi('Lift at 10%', f"{cur['lift_top10']:.2f}x", help='Precision in the top 10% / flip-out rate'),
-        kpi('ROC-AUC (test)', f"{cur['roc_auc']:.3f}", f"{cur['roc_auc'] - 0.5:+.3f} vs random (0.500)",
-            sgn(cur['roc_auc'] - 0.5)),
-        kpi('Flip-Out base rate (test)', f"{card['base_rate']:.1%}",
-            help='Share of test users that flipped out = precision of a random selection (PR-AUC of a random model)'),
-    ])
-    with st.expander('Training and test setup'):
-        st.markdown(f"- **Train:** {card['train']}\n- **Test:** {card['test']}\n- **Hyper-parameters:** {card['params']}"
-                    f"\n- **CV PR-AUC (T1):** {card['cv_pr_auc']:.3f}")
 
     left, right = st.columns([3, 2], gap='large')
     with left:
-        section('What drives the Flip-Out score', 'mean |SHAP| of the gradient boosting model')
-        d = drivers.sort_values('mean_abs_shap').tail(8)
+        section('What drives the Flip-Out score', 'mean |SHAP| of the final XGBoost')
+        d = xgb_drivers.sort_values('mean_abs_shap').tail(8)
         fig = go.Figure(go.Bar(x=d['mean_abs_shap'], y=d['driver'], orientation='h', marker_color=PURPLE,
                                customdata=d['direction'],
                                hovertemplate='<b>%{y}</b><br>Mean |SHAP|: %{x:.3f}<br>%{customdata}<extra></extra>'))
@@ -1067,14 +1055,15 @@ with tab_model:
         st.plotly_chart(style(fig, 380, legend=False), width='stretch')
     with right:
         section('Direction of the top 5 drivers')
-        for _, r in drivers.head(5).iterrows():
+        for _, r in xgb_drivers.sort_values('mean_abs_shap', ascending=False).head(5).iterrows():
             arrow = 'raises' if r['lr_coefficient'] > 0 else 'lowers'
             st.markdown(f"- **{r['driver']}**: a higher value {arrow} the chance of a flip-out")
         st.caption('Direction taken from the standardized logistic regression coefficients.')
         st.success('**Takeaway:** flip-outs come from users who buy rarely and still lean on OXXO. Low-frequency, '
                    'OXXO-heavy users are the best campaign targets; frequent, diversified users have little room to flip.')
 
-    top10 = targets.sort_values('rank').head(int(np.ceil(0.10 * len(targets))))   # same top 10% as the Target list
+    scored = targets[['userId', 'persona', 'actual_flip_out']].merge(xgb_scores, on='userId', validate='1:1')
+    top10 = scored.sort_values('rank').head(int(np.ceil(0.10 * len(scored))))      # top 10% by the final XGBoost score
     caught = top10[top10['actual_flip_out'] == 1]['persona'].value_counts().reindex(ORDER, fill_value=0)
     elig = targets['persona'].value_counts().reindex(ORDER, fill_value=0)
     flipped = targets.groupby('persona')['actual_flip_out'].sum().reindex(ORDER, fill_value=0)
@@ -1163,7 +1152,7 @@ with tab_model:
         st.plotly_chart(figb, width='stretch')
     big = (caught / caught.sum() - elig / elig.sum()).idxmax()
     st.caption(f"{big} is {elig[big] / elig.sum():.1%} of the eligible users but {caught[big] / caught.sum():.1%} of the flip-outs "
-               f"captured in the top 10% (its flip-out rate is {rate[big]:.0%}). Same top 10% as the Target list. "
+               f"captured in the top 10% (its flip-out rate is {rate[big]:.0%}). Top 10% by the final XGBoost score. "
                "In the 100% view each bar is all the flip-outs of one persona: the solid part was captured in the top 10%, "
                "the striped part was not.")
 
