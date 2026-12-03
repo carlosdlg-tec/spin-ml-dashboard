@@ -798,10 +798,9 @@ with tab_target:
         events = pool['actual_flip_out'].sum()
         captured = int(contact['actual_flip_out'].sum())
         random_hits = events * k / n
-        cltv_model = contact.loc[contact['actual_flip_out'] == 1, 'cltv_mxn'].sum()
-        cltv_random = pool.loc[pool['actual_flip_out'] == 1, 'cltv_mxn'].sum() * k / n
-
         kpi_row([
+            kpi('Eligible users', f'{n:,}', None if n == len(targets) else f'of {len(targets):,} eligible', 0,
+                help='Users scored on 31-May-2026 that match the persona and decile filters'),
             kpi('Users to contact', f'{k:,}', help=f'{cap}% of {n:,} filtered users'),
             kpi('Flip-outs captured (model)', f'{captured:,}', f'{captured - random_hits:+,.0f} vs random',
                 sgn(captured - random_hits, 0.5)),
@@ -809,8 +808,6 @@ with tab_target:
                 help='Flip-outs a random selection of the same size would capture'),
             kpi('Lift vs random', f'{captured / random_hits:.2f}x' if random_hits else '-',
                 help='Flip-outs captured by the model / flip-outs a random selection of the same size would capture'),
-            kpi('CLTV of captured flip-outs', money(cltv_model), f'{signed_money(cltv_model - cltv_random)} vs random',
-                sgn(cltv_model - cltv_random, 0.5)),
         ])
 
         left, right = st.columns([3, 2], gap='large')
