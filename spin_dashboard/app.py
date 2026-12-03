@@ -1142,10 +1142,6 @@ with tab_model:
                     showarrow=False, text=f'<b>{hit[n]:.1%}</b>', borderpad=3,
                     font=dict(color=ink(COLOR[n]) if inside else LABEL_INK, size=17),
                     bgcolor='rgba(0,0,0,0)' if inside else box)
-                if 1 - hit[n] > 0:                            # not captured %: smaller, regular weight, on a box over the stripes
-                    figb.add_annotation(x=(1 + hit[n]) / 2 + (0 if inside else 0.06), y=n, showarrow=False,
-                                        text=f'{1 - hit[n]:.1%}', font=dict(color=LABEL_INK, size=12), borderpad=2,
-                                        bgcolor=box, opacity=0.95)
             figb.update_layout(barmode='stack', uniformtext=dict(minsize=11, mode='hide'))
             figb.update_xaxes(range=[0, 1], tickformat='.0%')
             figb = style(figb, 372, legend=False)
